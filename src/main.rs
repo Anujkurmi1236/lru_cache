@@ -1,5 +1,5 @@
-mod node;
 mod lru;
+mod node;
 
 use lru::LRUCache;
 

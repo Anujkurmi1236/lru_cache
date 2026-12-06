@@ -5,7 +5,7 @@ use crate::node::Node;
 
 pub struct LRUCache<K, V> {
     capacity: usize,
-    map: HashMap<K, usize>, 
+    map: HashMap<K, usize>,
     nodes: Vec<Option<Node<K, V>>>,
     head: Option<usize>,
     tail: Option<usize>,
@@ -24,14 +24,7 @@ impl<K: Eq + Hash + Clone, V> LRUCache<K, V> {
         }
     }
 
-    pub fn allocate(&mut self, node:Node<K, V>) -> usize {
-        // Check the free list first
-        // reuse the recycled slot 
-        // return the index
-        // No free slot available
-        // compute the new index
-        // append the node and return the index
-
+    pub fn allocate(&mut self, node: Node<K, V>) -> usize {
         if let Some(index) = self.free_list.pop() {
             self.nodes[index] = Some(node);
             index
@@ -43,15 +36,6 @@ impl<K: Eq + Hash + Clone, V> LRUCache<K, V> {
     }
 
     pub fn detach(&mut self, index: usize) {
-        // borrowing the target node
-        // copying the target node's prev and next
-        // updating the prev nodes forward link
-        // if no preceder target should be head
-        // fix up nodes backward link
-        // if no successor target should be tail
-        // re borrow the target node mutably
-        // clear the target node's prev and next
-
         let node = self.nodes[index].as_ref().unwrap();
         let prev = node.prev;
         let next = node.next;
@@ -67,12 +51,13 @@ impl<K: Eq + Hash + Clone, V> LRUCache<K, V> {
         } else {
             self.tail = prev;
         }
-        self.nodes[index] = None;
+
+        let node = self.nodes[index].as_mut().unwrap();
+        node.prev = None;
+        node.next = None;
     }
 
     pub fn push_front(&mut self, index: usize) {
-
-
         let old_head = self.head;
 
         {
@@ -83,8 +68,7 @@ impl<K: Eq + Hash + Clone, V> LRUCache<K, V> {
         }
 
         if let Some(old) = old_head {
-            self.nodes[old].as_mut().unwrap().prev =
-                Some(index);
+            self.nodes[old].as_mut().unwrap().prev = Some(index);
         } else {
             self.tail = Some(index);
         }
@@ -92,29 +76,13 @@ impl<K: Eq + Hash + Clone, V> LRUCache<K, V> {
         self.head = Some(index);
     }
 
-    pub fn remove_from_tail(&mut self) {
-
-        if let Some(index) = self.tail {
-            self.detach(index);
-
-            if let Some(node) = self.nodes[index].take() {
-                self.map.remove(&node.key);
-            }
-
-            self.free_list.push(index);
-        }
-
-    }
-
     pub fn get(&mut self, key: &K) -> Option<&V> {
-
         let index = *self.map.get(key)?;
 
         self.detach(index);
         self.push_front(index);
 
         self.nodes[index].as_ref().map(|node| &node.value)
-
     }
 
     pub fn evict_lru(&mut self) {
@@ -130,7 +98,6 @@ impl<K: Eq + Hash + Clone, V> LRUCache<K, V> {
     }
 
     pub fn put(&mut self, key: K, value: V) {
-        
         if self.capacity == 0 {
             return;
         }
@@ -155,5 +122,45 @@ impl<K: Eq + Hash + Clone, V> LRUCache<K, V> {
             self.evict_lru();
         }
     }
+}
 
+#[cfg(test)]
+mod tests {
+    use super::LRUCache;
+
+    #[test]
+    fn evicts_least_recently_used_key() {
+        let mut cache = LRUCache::new(3);
+        cache.put("A", 100);
+        cache.put("B", 200);
+        cache.put("C", 300);
+
+        assert_eq!(cache.get(&"A"), Some(&100));
+        cache.put("D", 400);
+
+        assert_eq!(cache.get(&"B"), None);
+        assert_eq!(cache.get(&"D"), Some(&400));
+        assert_eq!(cache.get(&"A"), Some(&100));
+    }
+
+    #[test]
+    fn updates_existing_key_and_moves_it_to_front() {
+        let mut cache = LRUCache::new(2);
+        cache.put("A", 1);
+        cache.put("B", 2);
+        cache.put("A", 10);
+        cache.put("C", 3);
+
+        assert_eq!(cache.get(&"A"), Some(&10));
+        assert_eq!(cache.get(&"B"), None);
+        assert_eq!(cache.get(&"C"), Some(&3));
+    }
+
+    #[test]
+    fn zero_capacity_never_stores_values() {
+        let mut cache = LRUCache::new(0);
+        cache.put("A", 1);
+
+        assert_eq!(cache.get(&"A"), None);
+    }
 }
